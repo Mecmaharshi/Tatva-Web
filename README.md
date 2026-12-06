@@ -31,13 +31,7 @@ You need Python 3.14, Node 24 and the laptop's PostgreSQL 18. Run these in Power
    cd frontend; npm ci; npm run build; cd ..
    ```
 
-4. Run the tests before every commit (needed once per clone):
-
-   ```powershell
-   git config core.hooksPath .githooks
-   ```
-
-5. Start the server at every login:
+4. Start the server at every login:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1
@@ -60,3 +54,7 @@ cd frontend; npm run build; cd ..
 Then open the Startup shortcut again. To stop starting the server at login, run `scripts\install-autostart.ps1 -Remove`.
 
 To change the login password, run `.venv\Scripts\python -m app.cli set-password` in `backend\`. This signs out every session.
+
+## Tests
+
+Tests don't run automatically. Run them in `backend\` with `.venv\Scripts\python -m pytest`, and in `frontend\` with `npm test`. If you want them to run before every commit, enable the optional hook with `git config core.hooksPath .githooks`.

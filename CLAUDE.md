@@ -2,9 +2,13 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Git: the user commits and pushes
+
+Never run `git commit` or `git push`, and never amend, tag or create commits by any other means. When work reaches a sensible point to commit or push, tell the user, list what changed, suggest a commit message, and say whether the tests pass.
+
 ## Project state
 
-M0 (scaffolding and ADRs) is done: the server, app login, localhost hardening, Alembic, tests, the pre-commit hook and autostart. The source of truth for scope is `Personal web app v1 requirements and M1 data model (v0.1) (export).md`, and the decisions are in `docs/decisions/` (ADRs 0001–0007). Read both before starting a milestone. The app and repository names are still undecided; the database and role are named `tatvaweb` after the folder. One-time setup is in `README.md`.
+M0 (scaffolding and ADRs) is done: the server, app login, localhost hardening, Alembic, tests, an optional pre-commit hook and autostart. The source of truth for scope is `Personal web app v1 requirements and M1 data model (v0.1) (export).md`, and the decisions are in `docs/decisions/` (ADRs 0001–0007). Read both before starting a milestone. The app and repository names are still undecided; the database and role are named `tatvaweb` after the folder. One-time setup is in `README.md`.
 
 ## Commands
 
@@ -31,7 +35,7 @@ npm run typecheck                    # tsc --noEmit
 npm run build                        # typecheck, build to dist/, then fail if index.html has inline code
 ```
 
-The `.githooks/pre-commit` hook runs the backend tests, the typecheck and the frontend tests, so a commit fails without a test database. Never skip it with `--no-verify`.
+Tests are not enforced on commit or push. This is the user's choice, and it overrides non-functional requirement 7 ("tests run before every commit"). `.githooks/pre-commit` (backend tests, typecheck, frontend tests) is opt-in only: `git config core.hooksPath .githooks`. Don't enable it unless the user asks.
 
 ## Architecture
 
