@@ -4,7 +4,7 @@ Starts the server at Windows login (ADR 0002), or stops doing so with -Remove.
 
 .DESCRIPTION
 Creates a shortcut in your Startup folder that runs `pythonw -m app.serve` from backend\, with no
-console window. No administrator rights are needed. The server listens on http://127.0.0.1:8765
+console window. No administrator rights are needed. The server listens on http://127.0.0.1:8000
 and logs to backend\logs\server.log.
 
     powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1
@@ -32,6 +32,6 @@ $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 $link.TargetPath = $pythonw
 $link.Arguments = "-m app.serve"
 $link.WorkingDirectory = $backend
-$link.Description = "Personal web app server on http://127.0.0.1:8765"
+$link.Description = "Personal web app server on http://127.0.0.1:8000"
 $link.Save()
 Write-Host "Created $shortcut. The server starts at your next login; to start it now, open that shortcut."

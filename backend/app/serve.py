@@ -13,7 +13,6 @@ import sys
 
 import uvicorn
 
-from app.main import create_app
 from app.settings import get_settings
 
 HOST = "127.0.0.1"
@@ -46,7 +45,7 @@ def main() -> None:
     logging.config.dictConfig(log_config(str(settings.log_dir / "server.log")))
     try:
         uvicorn.run(
-            create_app(settings),
+            "app.main:app",  # imported only now, so its startup warnings reach the log file
             host=HOST,
             port=settings.port,
             log_config=None,  # keep the file logging configured above

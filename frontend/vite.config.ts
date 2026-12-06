@@ -1,8 +1,8 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "vite";
 
 // The backend (ADR 0002). Keep the port in step with APP_PORT in backend/app/settings.py.
-const BACKEND = "http://127.0.0.1:8765";
+const BACKEND = "http://127.0.0.1:8000";
 
 export default defineConfig({
   plugins: [react()],
@@ -15,9 +15,5 @@ export default defineConfig({
   build: {
     // Never inline assets as data: URLs: the CSP allows same-origin files only (ADR 0003).
     assetsInlineLimit: 0,
-  },
-  test: {
-    environment: "jsdom",
-    setupFiles: ["./src/test-setup.ts"],
   },
 });

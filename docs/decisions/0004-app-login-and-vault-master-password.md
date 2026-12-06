@@ -1,22 +1,21 @@
-# 0004. Auth: a separate app login password and vault master password
+# 0004. Auth: no app login; the vault has its own master password
 
-Status: Accepted, 2026-12-06. The app login lands with M0; the vault master password lands with the vault.
+Status: Accepted, 2026-12-06. Changed 2026-12-06: the app login that M0 built (an Argon2id-hashed password, session cookies and per-session CSRF tokens) was removed at the owner's request, and the app now opens without a password. The vault master password is unchanged.
 
 ## Context
 
-The server reads work items and study sessions in the clear; only the vault is end-to-end encrypted (ADR 0001). The app therefore needs a login the server can check, while the vault needs a secret the server never sees. With one password for both, the vault's secret would reach the server at every login. The server is reachable only from the laptop, by one person.
+The server reads work items and study sessions in the clear; only the vault is end-to-end encrypted (ADR 0001). The server listens only on 127.0.0.1 (ADR 0002), on a laptop used by one person. Typing a password just to open the app was more friction than it was worth.
 
 ## Decision
 
-- **Two passwords.** The app login password opens the app. The vault master password unlocks the vault in the browser and is never sent to the server. They are chosen separately.
-- **App login password.** Only its Argon2id hash is stored, in a single-row table `app_login`, using argon2-cffi's default parameters. It is set or changed only from a terminal on the laptop (`python -m app.cli set-password`), never over HTTP. Changing it ends every session.
-- **Sessions.** Logging in creates a random session token, sent as an `HttpOnly`, `SameSite=Strict` cookie. The server stores only the token's SHA-256 hash, in `app_session`. A session ends 12 hours after its last use, 7 days after login, or at logout, whichever comes first.
-- **CSRF and cross-origin requests.** Each session has its own random CSRF token, returned by login and by `GET /api/auth/session`. Every authenticated request other than GET or HEAD must send it in the `X-CSRF-Token` header. On top of that, the server refuses any `/api` request that the browser marks as cross-site or same-site, or whose `Origin` is not the server's own, and every `/api` write must carry an `Origin` header.
-- **Not synced.** `app_login` and `app_session` hold the laptop server's own state and never sync to Tatva. They do not follow the sync-ready conventions of ADR 0005, and ended sessions are deleted outright.
+- **No app login.** The app and its API open without a password. There are no sessions, session cookies or CSRF tokens.
+- **Protection from other websites stays.** Web pages open in the same browser can still send requests to `127.0.0.1`. The server accepts only allow-listed Host headers (against DNS rebinding), refuses any `/api` request that the browser marks as cross-site or same-site or whose `Origin` is not the server's own, and requires an `Origin` header on every `/api` write. None of this depends on a login.
+- **GET never changes data.** Writes use POST, PUT, PATCH or DELETE, so the `Origin` requirement covers every write.
+- **The vault master password** unlocks the vault in the browser and is never sent to the server (ADR 0001). It is the app's only password. The vault locks after 60 minutes without use, and on reload (`docs/vault-crypto-spec.md`).
 
 ## Consequences
 
-- There are two passwords to remember. A forgotten vault master password is covered by the recovery key (ADR 0001). A forgotten app login password is simply reset from a terminal on the laptop, which is the only place the server can be reached from.
-- Every authenticated route uses one dependency, `require_login`, which checks the session and, for writes, the CSRF token. No route has to remember either check.
-- Login attempts are not rate-limited. Argon2id makes each guess slow, and only software running on the laptop can reach the server.
-- The vault's auto-lock timer is separate from the app session, and the vault spec sets it.
+- Any program running on the laptop, under any Windows account, can read and change work items and study sessions through the API. The Windows sign-in is the only gate. Vault items stay safe because the server holds only their ciphertext.
+- Cross-site writes are refused by the `Origin` checks alone, because a browser does not let a page forge `Origin`. There is no CSRF token as a second layer.
+- Migration 0002 drops the `app_login` and `app_session` tables that migration 0001 created.
+- To bring a login back, restore the M0 implementation from git history (commit 761c55c) and reverse this change.

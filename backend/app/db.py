@@ -1,18 +1,21 @@
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import Depends, Request
-from sqlalchemy import Engine, create_engine
-from sqlalchemy.orm import Session
+from fastapi import Depends
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.settings import get_settings
+
+# Every connection works in UTC: timestamps are stored and compared in UTC.
+engine = create_engine(
+    get_settings().database_url, connect_args={"options": "-c timezone=UTC"}, pool_pre_ping=True
+)
+SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 
-def make_engine(url: str) -> Engine:
-    # Every connection works in UTC: timestamps are stored and compared in UTC.
-    return create_engine(url, connect_args={"options": "-c timezone=UTC"}, pool_pre_ping=True)
-
-
-def get_db(request: Request) -> Iterator[Session]:
-    with request.app.state.sessionmaker() as db:
+def get_db() -> Iterator[Session]:
+    with SessionLocal() as db:
         yield db
 
 

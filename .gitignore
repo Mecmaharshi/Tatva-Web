@@ -1,10 +1,11 @@
 # Python
 __pycache__/
 *.pyc
-.pytest_cache/
 backend/.venv/
 backend/.env
 backend/logs/
+backend/backup-key.dpapi
+backend/backups/
 
 # Node
 frontend/node_modules/

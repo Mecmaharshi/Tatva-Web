@@ -28,5 +28,5 @@ Related rules: enumerated values are `text` with a `CHECK` constraint rather tha
 - Every query that lists or finds records leaves out deleted rows, and every update checks and increments `version` in the same statement.
 - The frontend must handle a 409, for example by reloading the record before the user tries again.
 - Tables only grow, because nothing is hard-deleted. At v1's scale this is acceptable.
-- Tables that never sync, such as the auth tables (ADR 0004), are exempt.
+- Tables that never sync, holding only the server's own state, are exempt.
 - This decision fixes only the shape of records and the single-device rules. How Tatva sends changes made offline, and how deletes reach other devices, is decided when sync is designed.

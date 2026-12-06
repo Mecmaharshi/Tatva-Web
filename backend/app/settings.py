@@ -20,11 +20,14 @@ class Settings(BaseSettings):
     database_url: str
     # The server always binds to 127.0.0.1 (ADR 0002); only the port can change.
     # If you change it, change the dev proxy in frontend/vite.config.ts too.
-    port: int = 8765
+    port: int = 8000
     frontend_dist: Path = REPO_DIR / "frontend" / "dist"
     log_dir: Path = BACKEND_DIR / "logs"
-    session_idle_hours: int = 12
-    session_max_days: int = 7
+    # Backups (ADR 0007). The Google values come from a "Desktop app" OAuth client (README).
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    backup_key_file: Path = BACKEND_DIR / "backup-key.dpapi"
+    safety_copy_dir: Path = BACKEND_DIR / "backups"  # the current data, saved before each restore
 
 
 @lru_cache

@@ -1,6 +1,6 @@
 # 0001. Build an in-house zero-knowledge vault, behind a spec and review gate
 
-Status: Accepted, 2026-12-06. Governs the vault, which is built only after the gate is passed.
+Status: Accepted, 2026-12-06. Governs the vault, which is built only after the gate is passed. The crypto spec was written on 2026-12-07 (`docs/vault-crypto-spec.md`) and awaits the owner's sign-off; the reviewer of the implementation is not yet chosen.
 
 ## Context
 
@@ -10,7 +10,7 @@ Credentials are scattered, and fast, safe credential lookup is one of v1's two m
 
 - The vault is built in-house and is end-to-end encrypted: items are encrypted and decrypted in the browser, and the server stores only ciphertext. The server never sees the vault master password or any key derived from it.
 - Scope: passwords, SSH keys and recovery codes. API keys and TOTP seeds are out, because TOTP seeds stored next to passwords weaken two-factor authentication.
-- The vault master password is separate from the app login password (ADR 0004). The vault locks itself automatically.
+- The vault master password is the app's only password; the app itself opens without one (ADR 0004). The vault locks itself automatically.
 - Recovery: a printed emergency kit holds a random recovery key that can also unlock the vault. The key can be rotated if it is exposed.
 - Vault items keep a history of their values (ADR 0005).
 - The vault serves one user only. Sharing is not supported.
