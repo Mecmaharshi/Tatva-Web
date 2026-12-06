@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs every test before each commit. Enable once per clone with:
+#   git config core.hooksPath .githooks
+# Backend tests need APP_TEST_DATABASE_URL (backend/.env).
+set -e
+root=$(git rev-parse --show-toplevel)
+
+python="$root/backend/.venv/Scripts/python.exe"
+[ -x "$python" ] || python="$root/backend/.venv/bin/python"
+
+echo "pre-commit: backend tests"
+(cd "$root/backend" && "$python" -m pytest -q)
+
+echo "pre-commit: frontend type check and tests"
+(cd "$root/frontend" && npm run --silent typecheck && npm test --silent)

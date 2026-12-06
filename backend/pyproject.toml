@@ -1,0 +1,7 @@
+# Tool configuration only. Dependencies are pinned in requirements.txt (runtime)
+# and requirements-dev.txt (tests); the backend is not installed as a package.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
