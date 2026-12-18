@@ -1,6 +1,6 @@
-// The study timer (ADR 0008): the Study page and the small timer in the top bar.
+// The study timer (ADR 0008): the Study page, Home's Study widget, and the timer in the dock (ADR 0011).
 
-import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 
 import {
   createSubject,
@@ -30,7 +30,7 @@ function subjectName(subjects: Subject[], id: string): string {
   return subjects.find((subject) => subject.id === id)?.name ?? "Unknown subject";
 }
 
-/** Top bar: the open session's timer on every page, the tab title, and the zero alert. */
+/** In the dock: the open session's timer on every page, the tab title, and the zero alert. */
 export function TimerChip() {
   const { openSession, subjects } = useApp();
   const now = useNow(openSession !== null);
@@ -52,7 +52,7 @@ export function TimerChip() {
     >
       <span className="pulse-dot" aria-hidden="true" />
       <span className="timer-chip-subject">{name}</span>
-      <span className="timer-chip-time">{paused ? "paused" : shown.text}</span>
+      <span className="timer-chip-time">{paused ? "Paused" : shown.text}</span>
     </a>
   );
 }
@@ -74,32 +74,45 @@ export function StudyPage() {
 type StartChoice = { subjectId: string; mode: StudyMode; minutes: number };
 const LAST_START = "study-last-start"; // remembered for the next session
 
-function StartForm() {
-  const { subjects } = useApp();
-  const write = useWrite();
-  const active = subjects.filter((subject) => !subject.archived_at);
-  const [choice, setChoice] = useState<StartChoice>(() => ({
+/** The last start, or a 45-minute countdown. */
+function lastChoice(): StartChoice {
+  return {
     subjectId: "",
     mode: "countdown",
     minutes: 45,
     ...(JSON.parse(localStorage.getItem(LAST_START) ?? "{}") as Partial<StartChoice>),
-  }));
+  };
+}
+
+/** Starts a session and remembers the choice. Start also unlocks the zero alert's sound. */
+function useStart(): (choice: StartChoice) => void {
+  const write = useWrite();
+  return (choice) => {
+    unlockSound();
+    if (choice.mode === "countdown") askToNotify();
+    localStorage.setItem(LAST_START, JSON.stringify(choice));
+    void write(() =>
+      startSession({
+        subject_id: choice.subjectId,
+        mode: choice.mode,
+        planned_minutes: choice.mode === "countdown" ? choice.minutes : null,
+      }),
+    );
+  };
+}
+
+function StartForm() {
+  const { subjects } = useApp();
+  const startSessionNow = useStart();
+  const active = subjects.filter((subject) => !subject.archived_at);
+  const [choice, setChoice] = useState<StartChoice>(lastChoice);
   const subjectId = active.some((s) => s.id === choice.subjectId) ? choice.subjectId : (active[0]?.id ?? "");
 
   if (active.length === 0) return <p className="empty">Add a subject below to start studying.</p>;
 
   function start(event: FormEvent) {
     event.preventDefault();
-    unlockSound();
-    if (choice.mode === "countdown") askToNotify();
-    localStorage.setItem(LAST_START, JSON.stringify({ ...choice, subjectId }));
-    void write(() =>
-      startSession({
-        subject_id: subjectId,
-        mode: choice.mode,
-        planned_minutes: choice.mode === "countdown" ? choice.minutes : null,
-      }),
-    );
+    startSessionNow({ ...choice, subjectId });
   }
 
   return (
@@ -166,73 +179,105 @@ function StartForm() {
   );
 }
 
+type RingState = "running" | "paused" | "overtime";
+
+function ringState(session: StudySession, now: number): RingState {
+  return session.status === "paused" ? "paused" : timerText(session, now).overtime ? "overtime" : "running";
+}
+
+function ringCaption(session: StudySession, now: number): string {
+  const state = ringState(session, now);
+  if (state !== "running") return state === "paused" ? "Paused" : "Overtime";
+  return session.planned_seconds === null ? "Stopwatch" : "Left";
+}
+
+/** The session ring. It is a meter: the share of the countdown studied so far. A stopwatch has
+ * no end, so its ring only turns. */
+function Ring(props: { session: StudySession; now: number; small?: boolean; children: ReactNode }) {
+  const { session, now, small = false, children } = props;
+  const planned = session.planned_seconds;
+  const fraction = planned === null ? null : Math.min(1, studiedMs(session, now) / 1000 / planned);
+  return (
+    <div className={small ? "ring small" : "ring"}>
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        {/* The fill's violet-to-magenta gradient; one ring shows per page, so the id is unique. */}
+        <defs>
+          <linearGradient id="ring-gradient" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" className="ring-stop-1" />
+            <stop offset="1" className="ring-stop-2" />
+          </linearGradient>
+        </defs>
+        <circle className="ring-track" cx="60" cy="60" r="54" />
+        {fraction === null ? (
+          <circle className="ring-spin" cx="60" cy="60" r="54" pathLength={100} />
+        ) : (
+          <circle
+            className="ring-progress"
+            cx="60"
+            cy="60"
+            r="54"
+            pathLength={100}
+            style={{ strokeDashoffset: 100 - fraction * 100 }}
+          />
+        )}
+      </svg>
+      <div className="ring-center">{children}</div>
+    </div>
+  );
+}
+
+/** Pause or Resume, then Stop. Resume also unlocks the zero alert's sound. */
+function SessionControls({ session }: { session: StudySession }) {
+  const write = useWrite();
+  const paused = session.status === "paused";
+  return (
+    <>
+      {paused ? (
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            unlockSound();
+            void write(() => resumeSession(session));
+          }}
+        >
+          <Icon name="play" size={16} />
+          Resume
+        </button>
+      ) : (
+        <button type="button" onClick={() => void write(() => pauseSession(session))}>
+          <Icon name="pause" size={16} />
+          Pause
+        </button>
+      )}
+      <button type="button" className={paused ? "" : "primary"} onClick={() => void write(() => stopSession(session))}>
+        <Icon name="stop" size={16} />
+        Stop
+      </button>
+    </>
+  );
+}
+
 function OpenSession({ session }: { session: StudySession }) {
   const { subjects } = useApp();
   const write = useWrite();
   const now = useNow(true);
   const shown = timerText(session, now);
-  const paused = session.status === "paused";
   const planned = session.planned_seconds;
-  const state = paused ? "paused" : shown.overtime ? "overtime" : "running";
-  // The ring is a meter: the share of the countdown studied so far. A stopwatch has no end, so its ring only turns.
-  const fraction = planned === null ? null : Math.min(1, studiedMs(session, now) / 1000 / planned);
-  const caption = paused ? "Paused" : shown.overtime ? "Overtime" : planned === null ? "Stopwatch" : "Left";
 
   return (
-    <section className={`open-session ${state}`}>
-      <div className="ring">
-        <svg viewBox="0 0 120 120" aria-hidden="true">
-          <circle className="ring-track" cx="60" cy="60" r="54" />
-          {fraction === null ? (
-            <circle className="ring-spin" cx="60" cy="60" r="54" pathLength={100} />
-          ) : (
-            <circle
-              className="ring-progress"
-              cx="60"
-              cy="60"
-              r="54"
-              pathLength={100}
-              style={{ strokeDashoffset: 100 - fraction * 100 }}
-            />
-          )}
-        </svg>
-        <div className="ring-center">
-          <p className="session-subject">{subjectName(subjects, session.subject_id)}</p>
-          <p className={`timer-display ${shown.text.length > 6 ? "long" : ""}`}>{shown.text}</p>
-          <p className="ring-caption">{caption}</p>
-        </div>
-      </div>
+    <section className={`open-session ${ringState(session, now)}`}>
+      <Ring session={session} now={now}>
+        <p className="session-subject">{subjectName(subjects, session.subject_id)}</p>
+        <p className={`timer-display ${shown.text.length > 6 ? "long" : ""}`}>{shown.text}</p>
+        <p className="ring-caption">{ringCaption(session, now)}</p>
+      </Ring>
       <p className="hint">
         {planned === null ? "Stopwatch" : `Countdown, ${duration(planned)}`} · Started {formatTime(session.started_at)}
         {session.pause_count > 0 && ` · ${session.pause_count} pause${session.pause_count === 1 ? "" : "s"}`}
       </p>
       <div className="actions">
-        {paused ? (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              unlockSound();
-              void write(() => resumeSession(session));
-            }}
-          >
-            <Icon name="play" size={16} />
-            Resume
-          </button>
-        ) : (
-          <button type="button" onClick={() => void write(() => pauseSession(session))}>
-            <Icon name="pause" size={16} />
-            Pause
-          </button>
-        )}
-        <button
-          type="button"
-          className={paused ? "" : "primary"}
-          onClick={() => void write(() => stopSession(session))}
-        >
-          <Icon name="stop" size={16} />
-          Stop
-        </button>
+        <SessionControls session={session} />
         <button
           type="button"
           className="danger"
@@ -245,6 +290,95 @@ function OpenSession({ session }: { session: StudySession }) {
         </button>
       </div>
       <NoteField key={session.version} session={session} />
+    </section>
+  );
+}
+
+/** Home's Study block (ADR 0011): the open session's ring and controls, or quick starts for
+ * the subject used last. */
+export function StudyWidget() {
+  const { subjects, openSession, dataVersion, report } = useApp();
+  const startSessionNow = useStart();
+  const now = useNow(openSession !== null);
+  const [today, setToday] = useState<StudySession[] | null>(null);
+  const [choice, setChoice] = useState<StartChoice>(lastChoice);
+
+  useEffect(() => {
+    let current = true;
+    listStudySessions(todayInKolkata()).then((loaded) => current && setToday(loaded), report);
+    return () => {
+      current = false;
+    };
+  }, [dataVersion, report]);
+
+  const active = subjects.filter((subject) => !subject.archived_at);
+  const subjectId = active.some((s) => s.id === choice.subjectId) ? choice.subjectId : (active[0]?.id ?? "");
+  const studiedToday = (today ?? []).reduce((sum, session) => sum + studiedMs(session, now) / 1000, 0);
+  const state = openSession ? ringState(openSession, now) : "idle";
+
+  return (
+    <section className={`widget study-widget ${state}`}>
+      <div className="widget-head">
+        <span className="widget-icon">
+          <Icon name="timer" size={18} />
+        </span>
+        <h2>Study</h2>
+        {today && <span className="badge">{duration(studiedToday)} today</span>}
+        <a className="widget-link" href={href({ page: "study" })}>
+          Open
+          <Icon name="chevronRight" size={14} />
+        </a>
+      </div>
+      {openSession ? (
+        <div className="study-widget-body">
+          <Ring session={openSession} now={now} small>
+            <p className="timer-display">{timerText(openSession, now).text}</p>
+          </Ring>
+          <div className="study-widget-info">
+            <p className="session-subject">{subjectName(subjects, openSession.subject_id)}</p>
+            <p className="ring-caption">{ringCaption(openSession, now)}</p>
+            <div className="actions">
+              <SessionControls session={openSession} />
+            </div>
+          </div>
+        </div>
+      ) : active.length === 0 ? (
+        <p className="hint">Add a subject on the Study page to start studying.</p>
+      ) : (
+        <div className="quick-start">
+          <select
+            aria-label="Subject"
+            value={subjectId}
+            onChange={(event) => setChoice({ ...choice, subjectId: event.target.value })}
+          >
+            {active.map((subject) => (
+              <option key={subject.id} value={subject.id}>
+                {subject.name}
+              </option>
+            ))}
+          </select>
+          <div className="quick-buttons">
+            {[25, 45, 60].map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                className={minutes === 45 ? "primary" : ""}
+                onClick={() => startSessionNow({ subjectId, mode: "countdown", minutes })}
+              >
+                <Icon name="play" size={14} />
+                {minutes} min
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => startSessionNow({ subjectId, mode: "stopwatch", minutes: choice.minutes })}
+            >
+              <Icon name="timer" size={15} />
+              Stopwatch
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

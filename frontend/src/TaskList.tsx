@@ -1,7 +1,7 @@
 // Task lists: rows, the inline editor, drag-to-reorder and quick capture (ADR 0006).
 // Dragging uses the browser's built-in drag and drop, within one list at a time.
 
-import { useState, type CSSProperties, type DragEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from "react";
 
 import {
   createTask,
@@ -106,21 +106,45 @@ type RowProps = {
   onDragEnd: () => void;
 };
 
+/** Ticking a task plays its moment (a pop, a burst, the strike-through) and saves 450 ms later, so
+ * the moment is seen before the task leaves the list (ADR 0011). Leaving the page saves at once. */
+function useCompletion(task: Task): [completing: boolean, complete: () => void] {
+  const write = useWrite();
+  const [completing, setCompleting] = useState(false);
+  const pending = useRef<(() => void) | null>(null);
+  useEffect(() => () => pending.current?.(), []);
+
+  function complete() {
+    if (pending.current) return;
+    setCompleting(true);
+    const save = () => {
+      pending.current = null;
+      window.clearTimeout(timer);
+      void write(() => updateTask(task, { status: "done" }));
+    };
+    const timer = window.setTimeout(save, 450);
+    pending.current = save;
+  }
+  return [completing, complete];
+}
+
 function TaskRow({ task, index, showProject, onEdit, className, ...drag }: RowProps) {
   const { projects } = useApp();
   const write = useWrite();
+  const [completing, complete] = useCompletion(task);
   const today = todayInKolkata();
   const done = task.status === "done";
   const project = projects.find((p) => p.id === task.project_id);
+  const rowClass = done ? "is-done" : completing ? "is-completing" : "";
 
   return (
-    <li className={`task ${done ? "is-done" : ""} ${className}`} style={{ "--i": index } as CSSProperties} {...drag}>
+    <li className={`task ${rowClass} ${className}`} style={{ "--i": index } as CSSProperties} {...drag}>
       {drag.draggable && <span className="grip" aria-hidden="true" title="Drag to reorder" />}
       <input
         type="checkbox"
-        checked={done}
+        checked={done || completing}
         aria-label={done ? `Reopen "${task.title}"` : `Mark "${task.title}" done`}
-        onChange={() => void write(() => updateTask(task, { status: done ? "todo" : "done" }))}
+        onChange={() => (done ? void write(() => updateTask(task, { status: "todo" })) : complete())}
       />
       <button type="button" className="task-title" onClick={onEdit} title="Edit">
         {task.title}
@@ -280,22 +304,39 @@ export function ProjectSelect({ value, onChange }: { value: string | null; onCha
   );
 }
 
+type CaptureProps = {
+  projectId?: string | null;
+  placeholder: string;
+  autoFocus?: boolean;
+  /** Called after a task is added, e.g. to close the capture sheet. */
+  onAdded?: () => void;
+};
+
 /** Quick capture: a title is enough. Without a project the task lands in the inbox. */
-export function CaptureForm({ projectId = null, placeholder }: { projectId?: string | null; placeholder: string }) {
+export function CaptureForm({ projectId = null, placeholder, autoFocus = false, onAdded }: CaptureProps) {
   const write = useWrite();
   const [title, setTitle] = useState("");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = title.trim();
-    if (trimmed && (await write(() => createTask({ title: trimmed, project_id: projectId })))) setTitle("");
+    if (trimmed && (await write(() => createTask({ title: trimmed, project_id: projectId })))) {
+      setTitle("");
+      onAdded?.();
+    }
   }
 
   return (
     <form className="capture" onSubmit={submit}>
       <span className="capture-field">
         <Icon name="plus" size={18} />
-        <input aria-label="New task" placeholder={placeholder} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input
+          aria-label="New task"
+          placeholder={placeholder}
+          autoFocus={autoFocus}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
       </span>
       <button type="submit" className="primary" disabled={!title.trim()}>
         Add

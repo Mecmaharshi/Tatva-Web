@@ -14,4 +14,4 @@ Each record is a short file with a context, a decision and its consequences. A r
 | [0008](0008-study-timer.md) | Study timer: sessions recorded on the server, one at a time | M3 |
 | [0009](0009-reports.md) | Reports: weekly study tables computed on request | M4 |
 | [0010](0010-charts.md) | Charts: hand-written SVG, a study heatmap and three weekly trends | M5 |
-| [0011](0011-visual-design.md) | Visual design: one stylesheet, hand-drawn icons and CSS motion | After M5 |
+| [0011](0011-visual-design.md) | Visual design: a bento Home, a glass dock, and the Midnight Iridescent look | After M5 |

@@ -41,7 +41,9 @@ export function useTheme(): [ThemeChoice, (choice: ThemeChoice, from: { x: numbe
     const root = document.documentElement;
     root.style.setProperty("--reveal-x", `${from.x}px`);
     root.style.setProperty("--reveal-y", `${from.y}px`);
-    document.startViewTransition(() => apply(next));
+    root.classList.add("theme-reveal"); // scopes the circle to this transition, not to page changes
+    const transition = document.startViewTransition(() => apply(next));
+    void transition.finished.finally(() => root.classList.remove("theme-reveal"));
   }
 
   return [choice, change];

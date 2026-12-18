@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from app.db import Db
@@ -127,6 +127,52 @@ def list_tasks(
             is_open,
         )
     return [TaskOut.model_validate(task) for task in db.scalars(query.order_by(*order))]
+
+
+class TaskCounts(BaseModel):
+    """What Home's tiles and folders show (ADR 0011): the size of each view, and the open
+    tasks of each project and of each context's active projects."""
+
+    inbox: int
+    due: int
+    overdue: int
+    waiting: int
+    done_today: int
+    projects: dict[uuid.UUID, int]
+    contexts: dict[uuid.UUID, int]
+
+
+@router.get("/counts")
+def count_tasks(db: Db) -> TaskCounts:
+    """Counted with the same filters as list_tasks, so a tile always matches its list."""
+    live = Task.deleted_at.is_(None)
+    is_open = Task.status != "done"
+    today = today_in_kolkata()
+
+    def count(*conditions: ColumnElement[bool]) -> int:
+        return db.scalar(select(func.count()).select_from(Task).where(live, *conditions)) or 0
+
+    per_project = db.execute(
+        select(Task.project_id, func.count())
+        .where(live, is_open, Task.project_id.is_not(None))
+        .group_by(Task.project_id)
+    )
+    per_context = db.execute(
+        select(Project.context_id, func.count())
+        .select_from(Task)
+        .join(Project, Task.project_id == Project.id)
+        .where(live, is_open, Project.deleted_at.is_(None), Project.archived_at.is_(None))
+        .group_by(Project.context_id)
+    )
+    return TaskCounts(
+        inbox=count(Task.project_id.is_(None), is_open),
+        due=count(is_open, Task.due_date <= today),
+        overdue=count(is_open, Task.due_date < today),
+        waiting=count(Task.status == "waiting"),
+        done_today=count(Task.completed_at >= start_of_today_in_kolkata()),
+        projects={project_id: n for project_id, n in per_project},
+        contexts={context_id: n for context_id, n in per_context},
+    )
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

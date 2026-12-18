@@ -1,14 +1,16 @@
 // The views and pages of M1 (ADR 0006): Inbox, Due, Waiting, Done today, and a page per
-// context and per project.
+// context and per project. Each opens from Home and has a back button to the level above (ADR 0011).
 
 import type { CSSProperties } from "react";
 
 import { createProject, STATUS_LABELS, updateContext, updateProject, type Status, type Task } from "./api";
-import { AddForm, EditableTitle, Loading, NotesEditor, PageHeader } from "./controls";
+import { AddForm, EditableTitle, Loading, NotesEditor, PageHeader, shared, type Back } from "./controls";
 import { Icon } from "./icons";
 import { href } from "./route";
 import { useApp, useTasks, useWrite } from "./store";
 import { CaptureForm, TaskList } from "./TaskList";
+
+const HOME: Back = { href: href({ page: "home" }), label: "Home" };
 
 /** A section heading with a count badge. */
 const CountHeading = ({ title, count }: { title: string; count: number }) => (
@@ -22,7 +24,7 @@ export function InboxPage() {
   const tasks = useTasks({ view: "inbox" });
   return (
     <>
-      <PageHeader icon="inbox" title="Inbox">
+      <PageHeader icon="inbox" title="Inbox" back={HOME} vt="inbox">
         Tasks not filed into a project yet. Open one to file it.
       </PageHeader>
       {tasks ? <TaskList tasks={tasks} empty="The inbox is empty." /> : <Loading />}
@@ -34,7 +36,7 @@ export function DuePage() {
   const { contexts, projects } = useApp();
   const tasks = useTasks({ view: "due" });
   const header = (
-    <PageHeader icon="calendar" title="Due">
+    <PageHeader icon="calendar" title="Due" back={HOME} vt="due">
       Open tasks that are overdue or due today, by context.
     </PageHeader>
   );
@@ -77,7 +79,7 @@ export function WaitingPage() {
   const tasks = useTasks({ view: "waiting" });
   return (
     <>
-      <PageHeader icon="hourglass" title="Waiting">
+      <PageHeader icon="hourglass" title="Waiting" back={HOME} vt="waiting">
         Tasks blocked on someone or something else.
       </PageHeader>
       {tasks ? <TaskList tasks={tasks} showProject empty="Nothing is waiting." /> : <Loading />}
@@ -89,7 +91,7 @@ export function DoneTodayPage() {
   const tasks = useTasks({ view: "done_today" });
   return (
     <>
-      <PageHeader icon="checkCircle" title="Done today">
+      <PageHeader icon="checkCircle" title="Done today" back={HOME} vt="done">
         Completed since midnight, newest first. Untick one to reopen it.
       </PageHeader>
       {tasks ? (
@@ -139,8 +141,12 @@ function ProjectCards({ projects }: { projects: { id: string; name: string }[] }
       {projects.map((p, index) => (
         <li key={p.id} className="rise" style={{ "--i": index } as CSSProperties}>
           <a className="project-card" href={href({ page: "project", id: p.id })}>
-            <Icon name="folder" size={18} />
-            <span>{p.name}</span>
+            <span className="project-card-icon" {...shared(`prj-${p.id}`, "icon")}>
+              <Icon name="folder" size={18} />
+            </span>
+            <span className="project-card-name">
+              <span {...shared(`prj-${p.id}`, "title")}>{p.name}</span>
+            </span>
             <Icon name="arrowRight" size={16} />
           </a>
         </li>
@@ -164,6 +170,8 @@ export function ContextPage({ id }: { id: string }) {
     <>
       <EditableTitle
         icon="layers"
+        back={HOME}
+        vt={`ctx-${context.id}`}
         name={context.name}
         onRename={(name) => write(() => updateContext(context, { name }))}
       />
@@ -218,15 +226,10 @@ export function ProjectPage({ id }: { id: string }) {
 
   return (
     <>
-      {context && (
-        <a className="breadcrumb" href={href({ page: "context", id: context.id })}>
-          <Icon name="layers" size={14} />
-          {context.name}
-          <Icon name="chevronRight" size={14} />
-        </a>
-      )}
       <EditableTitle
         icon="folder"
+        vt={`prj-${project.id}`}
+        back={context ? { href: href({ page: "context", id: context.id }), label: context.name } : HOME}
         name={project.name}
         onRename={(name) => write(() => updateProject(project, { name }))}
       />

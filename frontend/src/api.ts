@@ -154,6 +154,19 @@ export const moveTask = (task: Task, afterId: string | null, beforeId: string | 
 export const deleteTask = (task: Task) =>
   apiFetch<void>(`/api/tasks/${task.id}?version=${task.version}`, { method: "DELETE" });
 
+/** What Home shows (ADR 0011): each view's size, and open tasks per project and per context. */
+export type TaskCounts = {
+  inbox: number;
+  due: number;
+  overdue: number;
+  waiting: number;
+  done_today: number;
+  projects: Record<string, number>;
+  contexts: Record<string, number>;
+};
+
+export const getTaskCounts = () => apiFetch<TaskCounts>("/api/tasks/counts");
+
 // Backups (ADR 0007).
 
 export type BackupAccount = {

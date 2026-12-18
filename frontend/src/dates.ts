@@ -58,6 +58,16 @@ export const formatDayMonth = (isoDate: string) => dayMonthFormat.format(utcDate
 /** A calendar date shown as "Sun, 6 Dec 2026". */
 export const formatLongDate = (isoDate: string) => longDateFormat.format(utcDate(isoDate));
 
+const fullDateFormat = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+/** A calendar date shown as "Friday, 18 December". */
+export const formatFullDate = (isoDate: string) => fullDateFormat.format(utcDate(isoDate));
+
+const hourFormat = new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: KOLKATA });
+
+/** The hour of day in Asia/Kolkata, 0–23. */
+export const hourInKolkata = () => Number(hourFormat.format(new Date()));
+
 /** A calendar date's month, shown as "Dec". */
 export const formatMonth = (isoDate: string) => monthFormat.format(utcDate(isoDate));
 
